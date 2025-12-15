@@ -114,10 +114,10 @@ Model how security controls reduce cyber risk:
 
 See our [Roadmap](Roadmap) for upcoming features:
 
-- ✅ **v1.2.0** - Control Effectiveness Modeling (Released Dec 2024)
-- 🚧 **v1.3.0** - Attack Chain Modeling (Q1 2025)
-- 📋 **v1.4.0** - Threat Actor Modeling (Q2 2025)
-- 📋 **v2.0.0** - Bayesian Inference with MCMC (Q3 2025)
+- ✅ **v1.2.0** - Control Effectiveness Modeling (Released)
+- 🚧 **v1.3.0** - Attack Chain Modeling (In Progress)
+- 📋 **v1.4.0** - Threat Actor Modeling (Planned)
+- 📋 **v2.0.0** - Bayesian Inference with MCMC (Future)
 
 ---
 
