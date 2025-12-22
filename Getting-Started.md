@@ -1,274 +1,162 @@
-# Getting Started with CRML
+# Getting Started
 
-This guide will help you install CRML and run your first cyber risk simulation.
+This page is the canonical workflow for getting from “zero” to a working CRML simulation using the reference engine.
 
----
-
-## Installation
-
-### Prerequisites
-
-- Python 3.7 or higher
-- pip (Python package manager)
-
-### Install from PyPI
-
-```bash
-pip install crml-lang
-```
-
-### Verify Installation
-
-```bash
-crml --version
-```
-
-You should see: `CRML CLI version 1.2.0`
+If you prefer a fully worked example set, jump straight to [Examples](Examples.md).
 
 ---
 
-## Your First Model
+## Prerequisites
 
-Let's create a simple ransomware risk model.
+- Python 3.10+
+- `pip`
 
-### 1. Create a YAML file
+---
 
-Create a file named `ransomware.yaml`:
+## 1) Install the engine (CLI)
+
+See: [Installation](Installation.md)
+
+```bash
+pip install crml-engine
+```
+
+Verify:
+
+```bash
+crml --help
+```
+
+---
+
+## 2) Create (or pick) a scenario
+
+Option A: start from a repo example:
+
+```bash
+crml-lang validate examples/scenarios/scenario-phishing.yaml
+```
+
+Option B: create your own `my-first-scenario.yaml`:
 
 ```yaml
-crml: "1.1"
-
+crml_scenario: "1.0"
 meta:
-  name: "simple-ransomware"
-  description: "Basic ransomware risk model"
-  author: "Your Name"
+  name: "my-first-risk-model"
+  description: "A simple phishing risk model"
 
-model:
+scenario:
   frequency:
+    basis: per_organization_per_year
     model: poisson
     parameters:
-      lambda: 0.12  # 12% annual probability
-  
+      lambda: 0.10
+
   severity:
     model: lognormal
     parameters:
-      median: "500 000"  # $500K median loss
+      median: 22000
       currency: USD
-      sigma: 1.5  # High variability
+      sigma: 1.0
 ```
 
-### 2. Validate the Model
-
-```bash
-crml validate ransomware.yaml
-```
-
-Expected output:
-```
-[OK] ransomware.yaml is a valid CRML 1.1 document.
-```
-
-### 3. Run a Simulation
+Validate it:
 
 ```bash
-crml simulate ransomware.yaml --runs 10000
-```
-
-Expected output:
-```
-SIMULATION RESULTS
-==================
-Expected Annual Loss (EAL):    $60,000
-Value at Risk (95%):           $1,250,000
-Value at Risk (99%):           $3,500,000
-Value at Risk (99.9%):         $8,200,000
+crml-lang validate my-first-scenario.yaml
 ```
 
 ---
 
-## Understanding the Results
+## 3) Create a portfolio, bundle it, and simulate
 
-### Expected Annual Loss (EAL)
-The average loss you can expect per year. Use this for budgeting.
+The reference engine only executes **portfolio bundles** (`crml_portfolio_bundle`).
 
-**Example:** EAL of $60,000 means you should budget ~$60K/year for this risk.
+- A `crml_scenario` is not executable “in a vacuum” (it needs exposure/frequency context).
+- A `crml_portfolio` is non-executable (it may reference other files); bundle it first.
 
-### Value at Risk (VaR)
-The maximum loss at a given confidence level.
-
-- **VaR 95%:** 95% of years will be below this amount (1 in 20 years exceeds)
-- **VaR 99%:** 99% of years will be below this amount (1 in 100 years exceeds)
-- **VaR 99.9%:** Extreme worst-case scenario (1 in 1000 years)
-
-**Example:** VaR 99% of $3.5M means there's a 1% chance of losing more than $3.5M in a given year.
-
----
-
-## Adding Security Controls
-
-Now let's add an email filtering control to reduce risk.
-
-Update `ransomware.yaml`:
+Create `my-first-portfolio.yaml`:
 
 ```yaml
-crml: "1.1"
-
+crml_portfolio: "1.0"
 meta:
-  name: "ransomware-with-controls"
-  description: "Ransomware risk with email filtering"
+  name: "my-first-portfolio"
 
-model:
-  frequency:
-    model: poisson
-    parameters:
-      lambda: 0.12  # 12% baseline probability
-  
-  controls:
-    layers:
-      - name: "email_security"
-        controls:
-          - id: "email_filtering"
-            type: "preventive"
-            effectiveness: 0.85  # Blocks 85% of attacks
-            coverage: 1.0        # Covers all users
-            reliability: 0.95    # 95% uptime
-            cost: 50000
-            currency: USD
-  
-  severity:
-    model: lognormal
-    parameters:
-      median: "500 000"
-      currency: USD
-      sigma: 1.5
+portfolio:
+  semantics:
+    method: sum
+    constraints:
+      require_paths_exist: true
+      validate_scenarios: true
+
+  assets:
+    - name: "org"
+      cardinality: 1
+
+  scenarios:
+    - id: "s1"
+      path: ./my-first-scenario.yaml
 ```
 
-Run the simulation again:
+Bundle + simulate:
 
 ```bash
-crml simulate ransomware.yaml --runs 10000
+crml-lang validate my-first-portfolio.yaml
+crml-lang bundle-portfolio my-first-portfolio.yaml my-first-portfolio-bundle.yaml
+
+crml simulate my-first-portfolio-bundle.yaml --runs 10000
 ```
 
-Expected output:
-```
-CONTROL EFFECTIVENESS RESULTS
-==============================
-Baseline Lambda (no controls):    0.120000
-Effective Lambda (with controls): 0.018000
-Risk Reduction:                   85.0%
-
-SIMULATION RESULTS
-==================
-Expected Annual Loss (EAL):    $9,000
-Value at Risk (95%):           $187,500
-Value at Risk (99%):           $525,000
-Value at Risk (99.9%):         $1,230,000
-```
-
-**Impact:** Email filtering reduced EAL from $60K to $9K (85% reduction!)
-
----
-
-## Multi-Currency Support
-
-Model risks in different currencies:
-
-```yaml
-model:
-  severity:
-    model: mixture
-    components:
-      - lognormal:  # GDPR fines in EUR
-          weight: 0.3
-          median: "175 000"
-          currency: EUR
-          sigma: 1.8
-      
-      - lognormal:  # CCPA fines in USD
-          weight: 0.7
-          median: "250 000"
-          currency: USD
-          sigma: 1.5
-```
-
-Specify output currency:
+If you want a ready-made bundle from the repo:
 
 ```bash
-crml simulate model.yaml --output-currency EUR
+crml simulate examples/portfolio_bundles/portfolio-bundle-documented.yaml --runs 20000
 ```
 
----
-
-## Auto-Calibration from Data
-
-Have historical loss data? Let CRML calibrate parameters automatically:
-
-```yaml
-data:
-  sources:
-    - type: "inline"
-      single_losses:
-        - "125 000"
-        - "450 000"
-        - "89 000"
-        - "1 200 000"
-        - "67 000"
-      currency: USD
-
-model:
-  severity:
-    model: lognormal
-    parameters:
-      calibrate_from: "single_losses"
-      # CRML will calculate median and sigma automatically
-```
-
----
-
-## Next Steps
-
-- **[Control Effectiveness Guide](Control-Effectiveness)** - Learn advanced control modeling
-- **[Examples](Examples)** - See real-world risk models
-- **[Writing CRML Models](Writing-CRML-Models)** - Complete modeling guide
-- **[API Reference](API-Reference)** - Use CRML in Python code
-
----
-
-## Common Issues
-
-### "Command not found: crml"
-
-Make sure Python's bin directory is in your PATH:
+For JSON output:
 
 ```bash
-# macOS/Linux
-export PATH="$PATH:$HOME/.local/bin"
-
-# Or use python -m
-python3 -m crml.cli validate model.yaml
-```
-
-### "Invalid CRML document"
-
-Check that:
-1. YAML syntax is correct (use a YAML validator)
-2. `crml: "1.1"` is specified at the top
-3. All required fields are present
-4. Parameter values are in valid ranges
-
-### "ModuleNotFoundError"
-
-Reinstall CRML:
-
-```bash
-pip uninstall crml-lang
-pip install crml-lang
+crml simulate examples/portfolio_bundles/portfolio-bundle-documented.yaml --runs 20000 --format json > result.json
 ```
 
 ---
 
-## Getting Help
+## 4) Optional: multi-currency (FX config)
 
-- **Documentation:** [CRML Specification](https://github.com/Faux16/crml/blob/main/spec/crml-1.1.md)
-- **Issues:** [GitHub Issues](https://github.com/Faux16/crml/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/Faux16/crml/discussions)
+The reference engine supports an FX config document for output currency conversion.
+
+See: [Multi-Currency Support](Multi-Currency-Support.md)
+
+---
+
+## 4.5) Optional: generate control catalogs from OSCAL
+
+This repo includes an OSCAL endpoints config at `crml_lang/src/crml_lang/oscal/api-endpoints.yaml`.
+
+To generate CRML control catalogs for all catalog endpoints into the examples folder:
+
+```bash
+python -m crml_lang oscal export-catalogs \
+  --config crml_lang/src/crml_lang/oscal/api-endpoints.yaml \
+  --out-dir examples/control_catalogs \
+  --sort-keys
+```
+
+Validate the generated files:
+
+```bash
+python -m crml_lang validate examples/control_catalogs/cisv8_1-control-catalog.yaml
+python -m crml_lang validate examples/control_catalogs/bsi_gspp_2023-control-catalog.yaml
+```
+
+## 5) Optional: CRML Studio
+
+If you want a visual interface, see: [CRML Studio Setup](Installation.md#crml-studio-setup)
+
+---
+
+## Next steps
+
+- Semantics + portability rules: [CRML Specification (Overview)](Reference/CRML-Specification.md)
+- Practical guidance: [Best Practices](Examples/Best-Practices.md)
+- If you get stuck: [Troubleshooting](Reference/Troubleshooting.md)
